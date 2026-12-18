@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -8,38 +9,64 @@
 <script>Pi.init({ version: "2.0", sandbox: true });</script>
 <style>
 body{font-family:sans-serif;background:#f5f5f5;padding:20px;margin:0}
-.card{background:white;border-radius:15px;padding:20px;margin-bottom:20px}
-.btn{background:#6B21A8;color:white;padding:14px;border:none;border-radius:10px;width:100%;font-size:16px;font-weight:bold}
+.card{background:white;border-radius:15px;padding:20px;margin:20px auto;max-width:400px;box-shadow:0 2px 10px rgba(0,0,0,.1)}
+.btn{background:#6B21A8;color:white;padding:14px;border:none;border-radius:10px;width:100%;font-size:16px}
 h1{color:#6B21A8;text-align:center}
 </style>
 </head>
 <body>
 <h1>BWIZA Chez Mahoro</h1>
 <p style="text-align:center;">Kanyosha - Location Services</p>
-
 <div class="card">
 <h2>Location Salle</h2>
 <p>Price: 5 Pi / day</p>
-<button class="btn" onclick="payWithPi(5,'Location Salle')">Pay with Pi - 5 Pi</button>
+<button class="btn" onclick="pay()">Payer avec Pi</button>
+<p id="status"></p>
 </div>
-
-<div class="card">
-<h2>Location Pantalon</h2>
-<p>Price: 0.5 Pi / day</p>
-<button class="btn" onclick="payWithPi(0.5,'Location Pantalon')">Pay with Pi - 0.5 Pi</button>
-</div>
-
 <script>
-async function payWithPi(amount,memo){
-try{
-const auth=await Pi.authenticate(['payments','username'],()=>{});
-await Pi.createPayment({amount:amount,memo:"BWIZA - "+memo,metadata:{service:memo}},{
-onReadyForServerApproval:function(paymentId){console.log(paymentId)},
-onReadyForServerCompletion:function(paymentId,txid){alert("Payment successful! "+memo+" Tx:"+txid)},
-onCancel:function(paymentId){alert("Payment cancelled")},
-onError:function(error){alert("Error: "+error.message)}
-});
-}catch(error){alert("Error: "+error.message)}
+async function onIncomplete(payment) {
+  if (payment && payment.transaction && payment.transaction.txid) {
+    await fetch("/api/complete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paymentId: payment.identifier, txid: payment.transaction.txid })
+    });
+  }
+}
+async function pay() {
+  const status = document.getElementById("status");
+  try {
+    status.textContent = "Connexion Pi...";
+    const auth = await Pi.authenticate(["payments"], onIncomplete);
+    status.textContent = "Bonjour " + auth.user.username;
+    await Pi.createPayment({
+      amount: 5,
+      memo: "Location Salle - BWIZA Chez Mahoro",
+      metadata: { service: "location-salle" }
+    }, {
+      onReadyForServerApproval: async function(paymentId) {
+        status.textContent = "Approbation...";
+        await fetch("/api/approve", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ paymentId: paymentId })
+        });
+      },
+      onReadyForServerCompletion: async function(paymentId, txid) {
+        status.textContent = "Finalisation...";
+        await fetch("/api/complete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ paymentId: paymentId, txid: txid })
+        });
+        status.textContent = "Paiement termine. Merci !";
+      },
+      onCancel: function(paymentId) { status.textContent = "Paiement annule."; },
+      onError: function(error, payment) { status.textContent = "Erreur: " + error.message; }
+    });
+  } catch (e) {
+    status.textContent = "Erreur: " + e.message;
+  }
 }
 </script>
 </body>
