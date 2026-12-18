@@ -1,5 +1,7 @@
 {
-  "rewrites": [
-    { "source": "/validation-key.txt", "destination": "/api/validation" }
-  ]
+  "rewrites": {
+    "beforeFiles": [
+      { "source": "/validation-key.txt", "destination": "/api/validation" }
+    ]
+  }
 }
